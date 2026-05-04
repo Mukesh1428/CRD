@@ -20,25 +20,29 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
 
   async function loadAll() {
-    setLoading(true)
-    try {
-      const [s, a, t, c, al, r] = await Promise.all([
-        getTotalStats(),
-        getCrimeByArea(),
-        getMonthlyTrend(),
-        getCrimeByCategory(),
-        getAlerts(),
-        getRiskPredictions(),
-      ])
-      setStats(s)
-      setAreaData(a)
-      setTrendData(t)
-      setCategoryData(c)
-      setAlerts(al.slice(0, 5))
-      setRiskData(r)
-    } catch (e) { console.error(e) }
-    setLoading(false)
-  }
+  setLoading(true)
+  try {
+    const [s, al] = await Promise.all([
+      getTotalStats(),
+      getAlerts(),
+    ])
+    setStats(s)
+    setAlerts(al.slice(0, 5))
+
+    // Load charts after
+    const [a, t, c, r] = await Promise.all([
+      getCrimeByArea(),
+      getMonthlyTrend(),
+      getCrimeByCategory(),
+      getRiskPredictions(),
+    ])
+    setAreaData(a)
+    setTrendData(t)
+    setCategoryData(c)
+    setRiskData(r)
+  } catch (e) { console.error(e) }
+  setLoading(false)
+}
 
   useEffect(() => { loadAll() }, [])
 

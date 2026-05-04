@@ -6,7 +6,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { getMapData, getAreas } from '../services/crimes'
 import { getRiskPredictions } from '../services/alerts'
-import { MapPin, Layers, Filter } from 'lucide-react'
+import { Layers, Filter } from 'lucide-react'
 import { getCategoryColor, getRiskColor } from '../utils/formatters'
 
 // Fix leaflet marker icons
@@ -16,6 +16,15 @@ L.Icon.Default.mergeOptions({
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
 })
+
+// ✅ MapUpdater defined at TOP LEVEL outside component
+function MapUpdater({ center }: { center: [number, number] }) {
+  const map = useMap()
+  useEffect(() => {
+    map.setView(center, 13)
+  }, [center])
+  return null
+}
 
 function createCustomIcon(color: string) {
   return L.divIcon({
@@ -36,6 +45,8 @@ export default function CrimeMap() {
   const [filters, setFilters] = useState({ area: '', category: '' })
   const [mapMode, setMapMode] = useState<'markers' | 'heatzone'>('markers')
   const [selectedCrime, setSelectedCrime] = useState<any>(null)
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
+  const [mapCenter, setMapCenter] = useState<[number, number]>([40.7128, -74.0060])
 
   async function loadData() {
     setLoading(true)
@@ -52,6 +63,26 @@ export default function CrimeMap() {
     setLoading(false)
   }
 
+  function getUserLocation() {
+    if (!navigator.geolocation) {
+      alert('Geolocation is not supported by your browser')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const coords: [number, number] = [
+          position.coords.latitude,
+          position.coords.longitude,
+        ]
+        setUserLocation(coords)
+        setMapCenter(coords)
+      },
+      () => {
+        alert('Unable to get your location. Please allow location access.')
+      }
+    )
+  }
+
   useEffect(() => { loadData() }, [filters])
 
   const inputStyle = {
@@ -62,7 +93,6 @@ export default function CrimeMap() {
     cursor: 'pointer',
   }
 
-  // Group crimes by area for heatzone
   const areaGroups = crimes.reduce((acc: any, crime: any) => {
     if (!acc[crime.area]) acc[crime.area] = { crimes: [], lat: crime.latitude, lng: crime.longitude }
     acc[crime.area].crimes.push(crime)
@@ -88,20 +118,39 @@ export default function CrimeMap() {
           </select>
 
           <select value={filters.category} onChange={e => setFilters(p => ({ ...p, category: e.target.value }))} style={inputStyle}>
-            {CATEGORIES.map(c => <option key={c} value={c === 'all' ? '' : c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
+            {CATEGORIES.map(c => (
+              <option key={c} value={c === 'all' ? '' : c}>
+                {c.charAt(0).toUpperCase() + c.slice(1)}
+              </option>
+            ))}
           </select>
 
-          <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
+          <div style={{ display: 'flex', gap: '8px' }}>
             {[{ id: 'markers', label: '📍 Markers' }, { id: 'heatzone', label: '🔥 Heat Zones' }].map(m => (
               <button key={m.id} onClick={() => setMapMode(m.id as any)}
-                style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '13px',
+                style={{
+                  padding: '8px 16px', borderRadius: '8px', border: 'none',
+                  cursor: 'pointer', fontSize: '13px',
                   background: mapMode === m.id ? '#3b82f6' : 'rgba(255,255,255,0.05)',
                   color: mapMode === m.id ? 'white' : 'rgba(255,255,255,0.4)',
                 }}>{m.label}</button>
             ))}
           </div>
 
-          <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '13px' }}>
+          <button
+            onClick={getUserLocation}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '6px',
+              padding: '8px 14px', borderRadius: '8px', border: 'none',
+              cursor: 'pointer', fontSize: '13px',
+              background: userLocation ? 'rgba(16,185,129,0.2)' : 'rgba(59,130,246,0.2)',
+              color: userLocation ? '#10b981' : '#3b82f6',
+            }}
+          >
+            📍 {userLocation ? 'Location Found ✓' : 'My Location'}
+          </button>
+
+          <span style={{ marginLeft: 'auto', color: 'rgba(255,255,255,0.4)', fontSize: '13px' }}>
             {crimes.length} crimes plotted
           </span>
         </div>
@@ -117,7 +166,7 @@ export default function CrimeMap() {
             )}
 
             <MapContainer
-              center={[40.7128, -74.0060]}
+              center={mapCenter}
               zoom={12}
               style={{ height: '100%', minHeight: '600px', width: '100%' }}
             >
@@ -126,6 +175,45 @@ export default function CrimeMap() {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               />
 
+              {/* ✅ MapUpdater to move map when location changes */}
+              <MapUpdater center={mapCenter} />
+
+              {/* ✅ User location marker */}
+              {userLocation && (
+                <>
+                  <Marker
+                    position={userLocation}
+                    icon={L.divIcon({
+                      className: '',
+                      html: `<div style="width:20px;height:20px;border-radius:50%;background:#3b82f6;border:3px solid white;box-shadow:0 0 15px #3b82f6;animation:pulse 2s infinite"></div>`,
+                      iconSize: [20, 20],
+                      iconAnchor: [10, 10],
+                    })}
+                  >
+                    <Popup>
+                      <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                        <p style={{ fontWeight: '700', margin: '0 0 4px', color: '#1a2340' }}>📍 Your Location</p>
+                        <p style={{ fontSize: '12px', color: '#666', margin: 0 }}>
+                          {userLocation[0].toFixed(4)}, {userLocation[1].toFixed(4)}
+                        </p>
+                      </div>
+                    </Popup>
+                  </Marker>
+                  <Circle
+                    center={userLocation}
+                    radius={500}
+                    pathOptions={{
+                      color: '#3b82f6',
+                      fillColor: '#3b82f6',
+                      fillOpacity: 0.08,
+                      weight: 1,
+                      dashArray: '5 5',
+                    }}
+                  />
+                </>
+              )}
+
+              {/* ✅ Crime markers mode */}
               {mapMode === 'markers' && crimes.map((crime: any) => (
                 crime.latitude && crime.longitude && (
                   <Marker
@@ -147,6 +235,7 @@ export default function CrimeMap() {
                 )
               ))}
 
+              {/* ✅ Heat zones mode */}
               {mapMode === 'heatzone' && Object.entries(areaGroups).map(([area, data]: any) => {
                 const riskInfo = risks.find((r: any) => r.area === area)
                 const riskColor = riskInfo ? getRiskColor(riskInfo.risk_label) : '#6b7280'
@@ -156,7 +245,12 @@ export default function CrimeMap() {
                     key={area}
                     center={[data.lat, data.lng]}
                     radius={radius}
-                    pathOptions={{ color: riskColor, fillColor: riskColor, fillOpacity: 0.25, weight: 2 }}
+                    pathOptions={{
+                      color: riskColor,
+                      fillColor: riskColor,
+                      fillOpacity: 0.25,
+                      weight: 2,
+                    }}
                   >
                     <Popup>
                       <div style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -165,7 +259,9 @@ export default function CrimeMap() {
                         {riskInfo && (
                           <>
                             <p style={{ fontSize: '12px', color: '#666', margin: '2px 0' }}>🛡️ Safety: {riskInfo.safety_score}/100</p>
-                            <p style={{ fontSize: '12px', fontWeight: '600', color: riskColor, margin: '4px 0 0', textTransform: 'capitalize' }}>{riskInfo.risk_label?.replace('_', ' ')}</p>
+                            <p style={{ fontSize: '12px', fontWeight: '600', color: riskColor, margin: '4px 0 0', textTransform: 'capitalize' }}>
+                              {riskInfo.risk_label?.replace('_', ' ')}
+                            </p>
                           </>
                         )}
                       </div>
@@ -184,6 +280,10 @@ export default function CrimeMap() {
               <p style={{ color: 'white', fontSize: '13px', fontWeight: '600', margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Layers size={14} /> Legend
               </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#3b82f6', border: '2px solid white', flexShrink: 0 }} />
+                <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: '12px', fontWeight: '500' }}>Your Location</span>
+              </div>
               {CATEGORIES.filter(c => c !== 'all').map(cat => (
                 <div key={cat} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                   <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: getCategoryColor(cat), flexShrink: 0 }} />
@@ -206,6 +306,9 @@ export default function CrimeMap() {
                   </span>
                 </div>
               ))}
+              {risks.length === 0 && (
+                <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: '12px', textAlign: 'center' }}>No risk data yet</p>
+              )}
             </div>
 
             {/* Selected crime detail */}
@@ -213,9 +316,9 @@ export default function CrimeMap() {
               <div style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.2)', borderRadius: '12px', padding: '14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                   <p style={{ color: 'white', fontSize: '13px', fontWeight: '600', margin: 0 }}>Selected Crime</p>
-                  <button onClick={() => setSelectedCrime(null)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: '16px' }}>×</button>
+                  <button onClick={() => setSelectedCrime(null)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: '18px', lineHeight: 1 }}>×</button>
                 </div>
-                <p style={{ color: 'white', fontSize: '14px', fontWeight: '600', margin: '0 0 8px' }}>{selectedCrime.crime_type}</p>
+                <p style={{ color: 'white', fontSize: '14px', fontWeight: '600', margin: '0 0 10px' }}>{selectedCrime.crime_type}</p>
                 {[
                   { label: 'Area', value: selectedCrime.area },
                   { label: 'Category', value: selectedCrime.category },
@@ -233,7 +336,11 @@ export default function CrimeMap() {
           </div>
         </div>
       </div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } } select option { background: #0f1629; }`}</style>
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse { 0%,100%{box-shadow:0 0 15px #3b82f6} 50%{box-shadow:0 0 25px #3b82f6} }
+        select option { background: #0f1629; }
+      `}</style>
     </div>
   )
 }

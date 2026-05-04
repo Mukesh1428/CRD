@@ -90,16 +90,22 @@ export async function deleteCrime(id: string) {
 }
 
 export async function getTotalStats() {
-  const { data, error } = await supabase
-    .from('crime_records')
-    .select('id, severity_score, status, area')
-    .eq('is_duplicate', false)
-  if (error) throw error
+  try {
+    const { data, error } = await supabase
+      .from('crime_records')
+      .select('id, severity_score, status, area')
+      .eq('is_duplicate', false)
+      .limit(1000)
 
-  const total = data.length
-  const open = data.filter((d: any) => d.status === 'open').length
-  const highSeverity = data.filter((d: any) => d.severity_score >= 8).length
-  const areas = new Set(data.map((d: any) => d.area)).size
+    if (error) throw error
 
-  return { total, open, highSeverity, areas }
+    const total = data.length
+    const open = data.filter((d: any) => d.status === 'open').length
+    const highSeverity = data.filter((d: any) => d.severity_score >= 8).length
+    const areas = new Set(data.map((d: any) => d.area)).size
+
+    return { total, open, highSeverity, areas }
+  } catch (e) {
+    return { total: 0, open: 0, highSeverity: 0, areas: 0 }
+  }
 }

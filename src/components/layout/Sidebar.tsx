@@ -1,3 +1,4 @@
+import { supabase } from '../../services/supabase'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -23,9 +24,13 @@ export default function Sidebar() {
   const { profile, logout, isAdmin } = useAuth()
 
   async function handleLogout() {
-    await logout()
-    navigate('/login')
-  }
+  try {
+    await supabase.auth.signOut({ scope: 'local' })
+  } catch (e) {}
+  localStorage.clear()
+  sessionStorage.clear()
+  window.location.replace('/login')
+}
 
   return (
     <div style={{
